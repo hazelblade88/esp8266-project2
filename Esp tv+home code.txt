@@ -1,0 +1,160 @@
+Esp code tv+home automation 
+
+// Menu 1: TV Control (IR Transmit)
+// Menu 2: Home Automation (IR Transmit with different codes)
+
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#include <IRremoteESP8266.h>
+#include <IRsend.h>
+
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
+
+const uint16_t kIrLed = 2; // GPIO2 (D4) IR LED
+IRsend irsend(kIrLed);
+
+const int buttonUp = D6;
+const int buttonDown = D7;
+const int buttonOk = D5;
+
+// Menu definitions
+int currentMenu = 0; // 0 = TV Control, 1 = Home Automation
+int selected = 0;
+unsigned long lastDebounce = 0;
+
+const char* mainMenu[] = {"TV Control", "Home Automation"};
+
+const char* tvMenu[] = {
+  "Power",
+  "Volume Up",
+  "Volume Down",
+  "Input",
+  "OK",
+  "Up",
+  "Down",
+  "Left",
+  "Right"
+};
+const uint32_t tvCodes[] = {
+  0x20DF10EF, // Power
+  0x20DF40BF, // Volume Up
+  0x20DFC03F, // Volume Down
+  0x20DFD02F, // Input
+  0x20DF22DD, // OK
+  0x20DF02FD, // Up
+  0x20DF827D, // Down
+  0x20DFE01F, // Left
+  0x20DF609F // Right
+};
+
+
+const char* homeMenu[] = {
+  "Fan 1",
+  "Fan 2",
+  "Hall Light",
+  "Outdoor Bulb",
+  "Colour Light"
+};
+const uint32_t homeCodes[] = {
+  0x20DF30CF, // Fan 1
+  0x20DF08F7, // Fan 2
+  0x20DF8877, // Hall Light
+  0x20DF48B7, // Outdoor Bulb
+  0x20DFC837 // Colour Light
+};
+
+void setup() {
+  Serial.begin(9600);
+  Wire.begin(D1, D2); // I2C: SDA=D1, SCL=D2
+  pinMode(buttonUp, INPUT_PULLUP);
+  pinMode(buttonDown, INPUT_PULLUP);
+  pinMode(buttonOk, INPUT_PULLUP);
+
+  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+    Serial.println("OLED not found");
+    while (1);
+  }
+
+  display.clearDisplay();
+  irsend.begin();
+  showMainMenu();
+}
+
+void loop() {
+  if (millis() - lastDebounce > 200) {
+    if (!digitalRead(buttonUp)) {
+      selected = (selected - 1 + getMenuSize()) % getMenuSize();
+      showCurrentMenu();
+      lastDebounce = millis();
+    }
+    if (!digitalRead(buttonDown)) {
+      selected = (selected + 1) % getMenuSize();
+      showCurrentMenu();
+      lastDebounce = millis();
+    }
+    if (!digitalRead(buttonOk)) {
+      if (currentMenu == -1) {
+        currentMenu = selected;
+        selected = 0;
+        showCurrentMenu();
+      } else {
+        sendIRCode();
+      }
+      lastDebounce = millis();
+    }
+  }
+}
+
+void sendIRCode() {
+  if (currentMenu == 0) {
+    irsend.sendNEC(tvCodes[selected], 32);
+    Serial.print("TV: "); Serial.println(tvMenu[selected]);
+  } else if (currentMenu == 1) {
+    irsend.sendNEC(homeCodes[selected], 32);
+    Serial.print("Home: "); Serial.println(homeMenu[selected]);
+  }
+}
+
+int getMenuSize() {
+  if (currentMenu == -1) return 2;
+  else if (currentMenu == 0) return sizeof(tvMenu) / sizeof(tvMenu[0]);
+  else return sizeof(homeMenu) / sizeof(homeMenu[0]);
+}
+
+void showMainMenu() {
+  currentMenu = -1;
+  selected = 0;
+  showCurrentMenu();
+}
+
+void showCurrentMenu() {
+  display.clearDisplay();
+  display.setTextSize(1);
+  display.setTextColor(WHITE);
+
+  const char** menu;
+  int size = getMenuSize();
+
+  if (currentMenu == -1) menu = mainMenu;
+  else if (currentMenu == 0) menu = tvMenu;
+  else menu = homeMenu;
+
+  for (int i = 0; i < 3 && i < size; i++) {
+    int item = (selected + i) % size;
+    int y = i * 21;
+
+    if (i == 0) {
+      display.fillRect(0, y, 128, 21, WHITE);
+      display.setTextColor(BLACK);
+    } else {
+      display.setTextColor(WHITE);
+    }
+
+    display.setCursor(2, y + 5);
+    display.println(menu[item]);
+  }
+  display.display();
+}

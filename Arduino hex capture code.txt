@@ -1,0 +1,20 @@
+Arduino hex code capture code
+#include <IRremote.h>
+
+#define RECV_PIN 11
+IRrecv irrecv(RECV_PIN);
+decode_results results;
+
+void setup() {
+  Serial.begin(9600);
+  irrecv.enableIRIn();
+  Serial.println("Point your remote and press buttons...");
+}
+
+void loop() {
+  if (irrecv.decode(&results)) {
+    Serial.print("HEX Code: 0x");
+    Serial.println(results.value, HEX);
+    irrecv.resume();
+  }
+}
